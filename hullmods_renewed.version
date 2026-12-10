@@ -7,8 +7,8 @@
     {
         "major":1,
         "minor":7,
-        "patch":"0"
+        "patch":"1"
     },
-    "starsectorVersion":"0.98.5a-RC4",
+    "starsectorVersion":"0.98.5a-RC10",
     "directDownloadURL":"https://github.com/andrzejsokolowski/starsector-hullmods-renewed/releases/latest/download/Hullmods-Renewed.zip"
 }
