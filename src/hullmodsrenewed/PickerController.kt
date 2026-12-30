@@ -296,14 +296,30 @@ object PickerController {
                     else -> false
                 }
             }
-            if (toRemove.isNotEmpty()) runCatching {
-                table.invoke("suspendRecompute")
-                toRemove.forEach { table.invoke("removeRow", it) }
-                table.invoke("resumeRecompute")
-            }
+            if (toRemove.isNotEmpty()) runCatching { removeRows(table, toRemove.filterNotNull()) }
         }
 
         preserveScroll(picker, table, blacklist.size, favourites.size, groupTotal)
+    }
+
+    /**
+     * Takes [rows] out of the table. The table's own `removeRow` closes the gap after every single
+     * row by taking out and re-adding all the rows that are left, which adds up to hundreds of
+     * thousands of re-adds with a few hundred hull mods. So all rows but one leave the list
+     * directly, and only the last goes through `removeRow`, which closes all the gaps at once. That
+     * last one is the selected row if it is among them, because `removeRow` also clears the selection.
+     */
+    private fun removeRows(table: Any, rows: List<Any>) {
+        val selected = runCatching { table.invoke("getSelected") }.getOrNull()
+        val last = rows.firstOrNull { it === selected } ?: rows.last()
+        val list = table.invoke("getList") ?: return
+        table.invoke("suspendRecompute")
+        try {
+            for (row in rows) if (row !== last) list.invoke("removeItem", row.invoke("getButton"))
+            table.invoke("removeRow", last)
+        } finally {
+            table.invoke("resumeRecompute")
+        }
     }
 
     /**

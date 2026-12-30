@@ -1,3 +1,6 @@
+Version 1.7.2 (2026-12-30)
+- The hull mod list does less work when you filter, search or remove a hull mod, most of all with many hull mods installed. It looks and works the same.
+
 Version 1.7.1 (2026-12-10)
 - Now lists Starsector 0.98.5a-RC10 as its game version.
 
