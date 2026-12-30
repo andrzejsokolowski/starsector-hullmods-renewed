@@ -24,7 +24,6 @@ import hullmodsrenewed.uiframework.Font
 import hullmodsrenewed.uiframework.ReflectionUtils.invoke
 import hullmodsrenewed.uiframework.Text
 import hullmodsrenewed.uiframework.TextField
-import hullmodsrenewed.uiframework.TooltipMakerPanel
 import hullmodsrenewed.uiframework.anchorInTopMiddleOfParent
 import hullmodsrenewed.uiframework.Tooltip
 import hullmodsrenewed.uiframework.bottom
@@ -114,6 +113,13 @@ object PickerController {
      *  blacklisted, star = favourite, digits = custom-group membership). Reserved out of the left
      *  panel's footprint so it sits in the empty strip between the panel and the vanilla table. */
     private const val MARKER_GUTTER = 46f
+
+    /** The narrowest panel its own labels fit in ("Search (name / design type)" is the widest). */
+    private const val MIN_PANEL_WIDTH = 214f
+
+    /** The font of plain labels and checkboxes, and what a checkbox needs around its text. */
+    private const val BODY_FONT = "graphics/fonts/insignia15LTaa.fnt"
+    private const val CHECKBOX_TEXT_PAD = 20f
 
     private const val STAR_SPRITE = "graphics/hullmodsrenewed/icon_star.png"
     private const val TRASH_SPRITE = "graphics/hullmodsrenewed/icon_trash.png"
@@ -652,7 +658,9 @@ object PickerController {
         val tableComp = findTable(picker) as? UIComponentAPI ?: return
         val gap = 10f
         val rightScreen = tableComp.left - MARKER_GUTTER - gap
-        val w = ((rightScreen - 20f) * 0.75f).coerceAtLeast(160f)
+        // With the game's UI scaling turned up there is little room here, so the panel then takes all of
+        // it: three quarters of it would be narrower than its own labels.
+        val w = ((rightScreen - 20f) * 0.75f).coerceAtLeast(minOf(MIN_PANEL_WIDTH, rightScreen - 4f))
         val leftScreen = rightScreen - w
 
         val base = Misc.getBasePlayerColor()
@@ -688,7 +696,7 @@ object PickerController {
                 onClick { FilterState.searchDescriptions = isChecked }
             }
 
-            AreaCheckbox("Favourites only", base, bg, bright, innerW, 28f, leftAlign = true) {
+            AreaCheckbox("Favorites only", base, bg, bright, innerW, 28f, leftAlign = true) {
                 position.inTL(pad, 120f)
                 isChecked = FilterState.favouritesOnly
                 onClick { FilterState.favouritesOnly = isChecked }
@@ -710,11 +718,13 @@ object PickerController {
             }
 
             // Fixed legend pinned to the bottom so it stays out of the way.
-            val legendH = 146f
-            TooltipMakerPanel(innerW, legendH) {
-                setParaFontColor(Misc.getGrayColor())
-                addPara(legendText(), 2f)
-            }.position.inBL(pad, 10f)
+            // Its height comes from the text, which wraps onto more lines in a narrow panel.
+            val legend = createUIElement(innerW, 10f, false)
+            legend.setParaFontColor(Misc.getGrayColor())
+            legend.addPara(legendText(), 2f)
+            val legendH = legend.heightSoFar
+            legend.position.setSize(innerW, legendH)
+            addUIElement(legend).inBL(pad - 5f, 10f)      // the game insets a tooltip's text by 5
 
             // Scrollable facet column between the toggles and the legend. The nested scroller never
             // gets the mouse wheel routed to it by the engine (the dialog grabs it), so we drive it
@@ -737,17 +747,17 @@ object PickerController {
                 y = groupRow(tm, FilterState.selectedGroups, base, bg, bright, rowWidth, y)
                 y += 4f
                 tm.setButtonFontVictor10()
-                val renameBtn = tm.addButton("Name groups…", null, base, bg,
+                val renameBtn = tm.addButton("Name groups...", null, base, bg,
                     Alignment.MID, CutStyle.TL_BR, rowWidth, 18f, 0f)
                 renameBtn.position.inTL(0f, y)
                 renameBtn.onClick { openRenameModal(picker) }
                 y += 22f
                 y += 12f
                 y = facetGroup(tm, "TYPE", facetModel.types,
-                    FilterState.selectedTypes, base, bg, bright, rowWidth, y, columns = 2)
+                    FilterState.selectedTypes, base, bg, bright, rowWidth, y, maxColumns = 2)
                 y += 12f
                 y = facetGroup(tm, "DESIGN TYPE", facetModel.designTypes,
-                    FilterState.selectedDesignTypes, base, bg, bright, rowWidth, y, columns = 1)
+                    FilterState.selectedDesignTypes, base, bg, bright, rowWidth, y, maxColumns = 1)
                 tm.setHeightSoFar(y + 8f)
                 addUIElement(tm)
 
@@ -820,8 +830,12 @@ object PickerController {
         var y = startY
         // Kept so the click handlers below can retitle it -- the heading is built once with the
         // panel, so without this it would freeze on whatever was selected at build time.
-        val headingLabel = tm.addSectionHeading(groupHeading(selected), base, bg, Alignment.MID, 0f)
+        val headingLabel = tm.addSectionHeading("", base, bg, Alignment.MID, 0f)
         headingLabel.position.inTL(0f, y)
+        fun retitle() {
+            headingLabel.text = fitText(groupHeading(selected), rowWidth) { headingLabel.computeTextWidth(it) }
+        }
+        retitle()
         y += 24f
         val n = HullmodPrefs.GROUP_COUNT
         val gap = 3f
@@ -857,7 +871,7 @@ object PickerController {
                     if (!wasSole) selected.add(i)                    // exclusive, or clear if re-clicked
                 }
                 boxes.forEach { (g, b) -> b.isChecked = g in selected }
-                headingLabel.text = groupHeading(selected)
+                retitle()
             }
             boxes.add(i to cb)
         }
@@ -881,7 +895,7 @@ object PickerController {
     private fun facetGroup(
         tm: TooltipMakerAPI, title: String, entries: List<Pair<String, Int>>,
         selected: MutableSet<String>, base: Color, bg: Color, bright: Color,
-        rowWidth: Float, startY: Float, columns: Int,
+        rowWidth: Float, startY: Float, maxColumns: Int,
     ): Float {
         var y = startY
         tm.addSectionHeading(title, base, bg, Alignment.MID, 0f).position.inTL(0f, y)
@@ -890,8 +904,11 @@ object PickerController {
             tm.addPara("(none)", 0f).position.inTL(2f, y)
             return y + 20f
         }
-        // Lay out in `columns` columns (1 = full width, for long names like design types).
+        // Lay out in up to `maxColumns` columns (1 = full width, for long names like design types), or in
+        // one column when the longest name would not fit its box.
         val colGap = 6f
+        val widest = entries.maxOf { (name, count) -> textWidth("$name ($count)") } + CHECKBOX_TEXT_PAD
+        val columns = if (widest <= (rowWidth - colGap * (maxColumns - 1)) / maxColumns) maxColumns else 1
         val colW = (rowWidth - colGap * (columns - 1)) / columns
         val rowH = 24f
         val rowsTop = y
@@ -899,8 +916,13 @@ object PickerController {
         entries.forEachIndexed { i, (name, count) ->
             val col = i % columns
             val row = i / columns
-            val cb = tm.AreaCheckbox("$name ($count)", base, bg, bright, colW, 20f, leftAlign = true) {
+            val suffix = " ($count)"
+            val shown = fitText(name, colW - CHECKBOX_TEXT_PAD - textWidth(suffix)) { textWidth(it) }
+            val cb = tm.AreaCheckbox(shown + suffix, base, bg, bright, colW, 20f, leftAlign = true) {
                 position.inTL(col * (colW + colGap), rowsTop + row * rowH)
+            }
+            if (shown != name) (cb as UIComponentAPI).Tooltip(TooltipMakerAPI.TooltipLocation.ABOVE, 220f) {
+                addPara(name, 0f)
             }
             cb.isChecked = name in selected
             cb.onClick {
@@ -919,18 +941,30 @@ object PickerController {
         return rowsTop + rows * rowH
     }
 
+    /** Width of [text] in the font the filter panel's labels and checkboxes use. */
+    private fun textWidth(text: String): Float = Global.getSettings().computeStringWidth(text, BODY_FONT)
+
+    /** [text], or as much of it as fits [maxWidth] followed by "...". */
+    private fun fitText(text: String, maxWidth: Float, measure: (String) -> Float): String {
+        if (measure(text) <= maxWidth) return text
+        var end = text.length - 1
+        while (end > 1 && measure(text.substring(0, end).trimEnd() + "...") > maxWidth) end--
+        return text.substring(0, end).trimEnd() + "..."
+    }
+
     private fun isMultiSelectKeyDown(): Boolean =
         Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT) ||
             Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)
 
+    /** Each line but the last fits the narrowest panel ([MIN_PANEL_WIDTH]) without wrapping. */
     private fun legendText(): String =
-        "Ctrl+click a mod = blacklist it\n" +
-            "Shift+click a mod = favourite it\n" +
-            "Hover a mod, press 1-0 = custom group\n" +
-            "Left column: trash=blacklist, star=favourite, #=groups\n" +
-            "Hold  `  = show favourites only\n" +
-            "Hold Alt = reveal blacklisted\n" +
-            "Shift+click = add to filter selection"
+        "Ctrl+click a mod: blacklist\n" +
+            "Shift+click a mod: favorite\n" +
+            "Hover a mod + 1-0: group\n" +
+            "Hold  `  : favorites only\n" +
+            "Hold Alt: show blacklisted\n" +
+            "Shift+click a filter: add it\n" +
+            "Marks beside the list: trash = blacklisted, star = favorite, number = group"
 
     // --- Helpers -------------------------------------------------------------------------------
 

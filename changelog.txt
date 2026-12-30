@@ -1,3 +1,9 @@
+Version 1.7.3 (2026-12-31)
+- Fixed: with the game's UI scaling turned up, texts in the filter panel ran past their boxes and the help text ran off the bottom of the screen. The panel is now wider when space is short, and long lists of types use one column.
+- Names that are still too long are cut with "...", and hovering over a cut type or design type shows the full name.
+- Shorter help text at the bottom of the filter panel.
+- American spelling in all texts ("Favorites only").
+
 Version 1.7.2 (2026-12-30)
 - The hull mod list does less work when you filter, search or remove a hull mod, most of all with many hull mods installed. It looks and works the same.
 
